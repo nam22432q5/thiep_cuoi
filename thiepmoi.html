@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Thiệp Mời Đám Cưới</title>
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Great+Vibes&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%; height: 100%;
+  font-family: 'Dancing Script', cursive;
+  background: #f5c0c8;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+#fx-canvas {
+  position: fixed; inset: 0;
+  pointer-events: none; z-index: 9999;
+}
+
+/* ═══════════════════════════════
+   COVER SCREEN
+═══════════════════════════════ */
+#cover {
+  position: relative;
+  height: 100vh;
+  width: calc(100vh * 0.65);
+  max-width: 100vw;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+#cover.hidden { display: none; }
+
+.screen-bg {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover; z-index: 0;
+}
+.screen-overlay {
+  position: absolute; inset: 0;
+  background: rgba(249,195,205,0.15);
+  z-index: 1;
+}
+.cover-body {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; flex-direction: column;
+  align-items: center;
+  padding: 5% 6% 4%;
+}
+.orn { font-size: clamp(13px,2.2vh,22px); color: #9b2048; letter-spacing: 5px; line-height: 1.4; }
+.cover-title {
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(30px,7.5vh,68px);
+  font-weight: 700; color: #7a1035;
+  text-align: center; line-height: 1.18;
+  margin: clamp(6px,1.2vh,14px) 0 clamp(4px,0.8vh,10px);
+  text-shadow: 0 2px 10px rgba(255,255,255,0.55);
+}
+.cover-spacer { height: 15vh; }
+.open-btn {
+  background: linear-gradient(160deg,#e84070 0%,#f07090 50%,#d03060 100%);
+  border: 3px solid rgba(255,220,230,0.85);
+  border-radius: 50px;
+  padding: clamp(10px,2vh,16px) clamp(36px,6vw,70px) clamp(8px,1.6vh,12px);
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(18px,3.8vh,34px);
+  font-weight: 700; color: #fff;
+  cursor: pointer; letter-spacing: 1px;
+  box-shadow: 0 0 0 5px rgba(230,120,140,0.28), 0 6px 28px rgba(180,40,70,0.3);
+  transition: transform .13s;
+  outline: none; margin-bottom: 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.open-btn:hover { transform: scale(1.04); }
+.open-btn:active { transform: scale(0.97); }
+.btn-heart { font-size: clamp(12px,2.4vh,20px); }
+.cover-footer {
+  position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+  width: 100%; text-align: center;
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(14px,3vh,26px); color: #7a1035;
+  text-shadow: 0 1px 5px rgba(255,255,255,0.5);
+}
+
+/* ═══════════════════════════════
+   BOOK FLIP STAGE — 3D THẬT
+   #book-scene (perspective)
+     #book-wrap (preserve-3d)
+       #invitation   ← trang nội dung, KHÔNG bị clip, luôn hiện đầy đủ, z thấp
+       #book-front   ← bìa xoay thật trong không gian 3D, z cao
+         .front-face  ← mặt trước (ảnh bìa)
+         .back-face   ← mặt sau bìa (lộ ra khi góc > 90°)
+═══════════════════════════════ */
+#book-scene {
+  display: none;
+  position: fixed; inset: 0;
+  perspective: 2200px;
+  z-index: 100;
+  background: #f5c0c8;
+  justify-content: center;
+  align-items: center;
+}
+#book-scene.active { display: flex; }
+
+#book-wrap {
+  position: relative;
+  height: 100vh;
+  width: calc(100vh * 0.65);
+  max-width: 100vw;
+  transform-style: preserve-3d;
+}
+
+/* Bìa — xoay thật quanh mép trái trong không gian 3D.
+   KHÔNG dùng clip-path để giả occlusion nữa — để trình duyệt
+   tự chiếu phối cảnh (foreshortening) lên hình chữ nhật đang xoay,
+   nhờ đó phần bìa còn che trang bên dưới tự nhiên có dạng hình thang/xiên
+   giống sách thật, thay vì một khối chữ nhật bị cắt thẳng. */
+#book-front {
+  position: absolute; inset: 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  z-index: 2;
+  will-change: transform;
+}
+#book-front .face {
+  position: absolute; inset: 0;
+  backface-visibility: hidden;
+  overflow: hidden;
+  border-radius: 2px;
+}
+#book-front .face.back-face {
+  transform: rotateY(180deg);
+  background: linear-gradient(135deg,#fbe4ea 0%,#f6c9d6 55%,#f2b6c6 100%);
+  display: flex; align-items: center; justify-content: center;
+}
+#book-front .back-face-inner {
+  font-family: 'Playfair Display', serif;
+  color: #a3325a;
+  font-size: clamp(13px,2.2vh,20px);
+  letter-spacing: 4px;
+  opacity: .55;
+}
+#book-front img.screen-bg {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+}
+#book-front .screen-overlay {
+  position: absolute; inset: 0;
+  background: rgba(249,195,205,0.15);
+}
+#book-front .cover-body-clone {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; flex-direction: column;
+  align-items: center;
+  padding: 5% 6% 4%;
+}
+#book-front .cover-footer-clone {
+  position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+  width: 100%; text-align: center;
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(14px,3vh,26px); color: #7a1035;
+  text-shadow: 0 1px 5px rgba(255,255,255,0.5);
+}
+
+/* Đổ bóng lên trang bên dưới trong lúc lật — đây cũng là 1 mặt phẳng
+   dán liền vào mặt trong của bìa, nên nó xoay và foreshorten CÙNG bìa,
+   tạo cảm giác "gáy sách" đổ bóng xuống trang giấy một cách tự nhiên. */
+#book-front .inner-shadow {
+  position: absolute; inset: 0;
+  background: linear-gradient(to right, rgba(80,0,20,0.35), rgba(80,0,20,0) 55%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ═══════════════════════════════
+   INVITATION SCROLL SCREEN
+═══════════════════════════════ */
+#invitation {
+  display: none;
+  position: fixed; inset: 0; z-index: 50;
+  overflow-y: auto;
+  background: #f9e8e8;
+  scroll-behavior: smooth;
+}
+#invitation.active { display: block; }
+
+/* Scroll hint bar */
+#scroll-hint {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 200;
+  background: linear-gradient(to top, rgba(200,0,60,0.85) 0%, transparent 100%);
+  padding: 28px 0 14px;
+  text-align: center;
+  transition: opacity .5s;
+  pointer-events: none;
+}
+#scroll-hint.hidden { opacity: 0; }
+#scroll-hint span {
+  display: inline-block;
+  color: #fff;
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(14px,3vh,22px);
+  animation: bounceDown 1.2s infinite;
+}
+@keyframes bounceDown {
+  0%,100% { transform: translateY(0); }
+  50%      { transform: translateY(8px); }
+}
+
+/* ── INV CONTENT ── */
+.inv-page {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 0 60px;
+}
+
+.p1-photo {
+  width: 100%;
+  aspect-ratio: 3/4;
+  object-fit: cover;
+  display: block;
+}
+.p1-body {
+  background: #fff;
+  padding: clamp(20px,4vh,40px) clamp(16px,5vw,40px);
+  text-align: center;
+
+}
+.p1-badge {
+  width: clamp(48px,8vh,72px);
+  height: clamp(48px,8vh,72px);
+  border-radius: 50%;
+  background: #c8003c;
+  color: #fff;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: clamp(18px,3.5vh,30px);
+  margin-bottom: 10px;
+  font-family: serif;
+}
+.p1-le { font-family: 'Playfair Display', serif; font-size: clamp(16px,2.8vh,24px); letter-spacing: 4px; color: #222; font-weight: 700; }
+.p1-thanh-hon { font-family: 'Playfair Display', serif; font-size: clamp(20px,4vh,34px); letter-spacing: 6px; color: #222; font-weight: 700; margin-bottom: 10px; }
+.p1-names-script {
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(26px,5.5vh,48px);
+  color: #c8003c; font-weight: 700;
+  line-height: 1.2;
+}
+.p1-heart-sep { color: #c8003c; font-size: clamp(18px,3vh,26px); margin: 4px 0; }
+.p1-organized {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(11px,1.8vh,15px);
+  letter-spacing: 3px; color: #555; margin: 14px 0 8px;
+}
+.p1-date-row {
+  display: flex; align-items: center; justify-content: center;
+  gap: clamp(8px,2vw,20px); margin: 10px 0;
+  font-family: 'Playfair Display', serif;
+}
+.p1-day-box {
+  background: #c8003c; color: #fff;
+  font-size: clamp(32px,7vh,60px); font-weight: 700;
+  width: clamp(60px,12vh,96px); height: clamp(60px,12vh,96px);
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 4px;
+  font-family: 'Playfair Display', serif;
+}
+.p1-day-label {
+  font-size: clamp(13px,2.2vh,20px); color: #222; font-weight: 700; letter-spacing: 2px;
+}
+.p1-month-year { font-size: clamp(13px,2.2vh,20px); color: #222; font-weight: 700; }
+.p1-lunar { font-family: 'Playfair Display', serif; font-style: italic; font-size: clamp(11px,1.8vh,16px); color: #555; margin: 6px 0 16px; }
+
+.p1-families {
+  display: flex; justify-content: space-around;
+  margin: 14px 0 0;
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(10px,1.7vh,14px);
+  color: #222;
+  text-align: center;
+}
+.p1-fam-title { font-weight: 700; letter-spacing: 1px; margin-bottom: 4px; font-size: clamp(9px,1.5vh,13px); color: #555; }
+.p1-fam-sep { font-size: clamp(18px,3vh,28px); color: #c8003c; align-self: center; }
+
+.p1-photo-couple {
+  width: 100%; display: block;
+  background: #f5eded;
+}
+
+.p1-closing {
+  background: #fff;
+  padding: clamp(12px,2.5vh,24px) clamp(16px,5vw,40px);
+  text-align: center;
+  border-top: 2px solid #f0d0d0;
+}
+.p1-closing-script {
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(16px,3.2vh,28px);
+  color: #c8003c; line-height: 1.5;
+}
+
+/* divider line style */
+.red-line {
+  width: 80%; height: 1.5px;
+  background: #c8003c;
+  margin: 10px auto;
+}
+.dotted-line {
+  width: 80%; border: none; border-top: 1px dashed #c8003c;
+  margin: 10px auto;
+}
+#invitation{
+    display:none;
+    position:fixed;
+    inset:0;
+    overflow-y:auto;
+    background:#f9e8e8;
+    scroll-behavior:smooth;
+}
+
+#invitation.active{
+    display:block;
+}
+
+#invitation::before{
+    content:"";
+    position:fixed;
+    top:0;
+    left:0;
+    right:0;
+    bottom:0;
+    border:3px solid #c8003c;
+    pointer-events:none;
+    z-index:999;
+    box-sizing:border-box;
+}
+
+#invitation::after{
+    content:"";
+    position:fixed;
+    top:6px;
+    left:6px;
+    right:6px;
+    bottom:6px;
+    border:1px solid #c8003c;
+    pointer-events:none;
+    z-index:999;
+    box-sizing:border-box;
+}
+/* ── PAGE 2: Chi tiết (trang trắng đỏ) ── */
+.p2-wrap {
+  background: #fff;
+  padding: clamp(24px,5vh,50px) clamp(20px,6vw,50px);
+  text-align: center;
+  position: relative;
+}
+.p2-wrap::before, .p2-wrap::after {
+  content: '';
+  position: absolute;
+  border: 1.5px ;
+  pointer-events: none;
+}
+.p2-wrap::before { inset: 6px; }
+.p2-wrap::after  { inset: 10px; }
+
+.p2-label {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(10px,1.8vh,14px);
+  letter-spacing: 3px; color: #333;
+  font-weight: 700;
+}
+.p2-invite-text {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(11px,1.9vh,15px);
+  color: #444; margin: 8px 0 14px; line-height: 1.6;
+  letter-spacing: 1px;
+}
+.p2-names {
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(28px,6vh,52px);
+  color: #c8003c; font-weight: 700; line-height: 1.2;
+}
+.p2-heart { color: #c8003c; font-size: clamp(18px,3.5vh,28px); margin: 4px 0; }
+.p2-time-label {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(11px,1.9vh,15px);
+  color: #333; letter-spacing: 2px; margin-top: 16px;
+}
+.p2-date-big {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(28px,6.5vh,56px);
+  color: #c8003c; font-weight: 700; letter-spacing: 4px;
+  margin: 4px 0;
+}
+.p2-lunar { font-family: 'Playfair Display', serif; font-style: italic; font-size: clamp(11px,1.8vh,15px); color: #555; }
+.p2-venue {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(13px,2.4vh,20px);
+  font-weight: 700; color: #222; margin-top: 14px; letter-spacing: 2px;
+}
+.p2-venue-sub { font-family: 'Playfair Display', serif; font-size: clamp(11px,1.9vh,15px); color: #444; letter-spacing: 1px; }
+.p2-closing {
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(17px,3.4vh,28px); color: #c8003c;
+  margin-top: 16px;
+}
+
+.p2-map-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 8px 22px;
+  border: 1.5px solid #c8003c;
+  border-radius: 30px;
+  background: rgba(200,0,60,0.05);
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(11px,1.9vh,15px);
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #c8003c;
+  text-decoration: none;
+  transition: background .15s, transform .15s;
+}
+.p2-map-link:hover { background: rgba(200,0,60,0.12); transform: translateY(-1px); }
+.p2-map-link:active { transform: translateY(0); }
+
+/* back button */
+.inv-back-btn {
+  display: block; margin: 20px auto 0;
+  background: transparent; border: 2px solid #c8003c;
+  border-radius: 30px; padding: 10px 36px;
+  font-family: 'Dancing Script',cursive; font-size: clamp(15px,2.8vh,22px); color: #c8003c;
+  cursor: pointer; transition: background .13s;
+}
+.inv-back-btn:hover { background: rgba(200,0,60,0.08); }
+
+/* Khi #invitation được move vào #book-wrap: đứng yên bên dưới bìa,
+   KHÔNG có clip-path — luôn hiển thị đầy đủ, việc "lộ dần" hoàn toàn
+   do bìa 3D che phủ tự nhiên theo phối cảnh. */
+#book-wrap #invitation {
+  position: absolute; inset: 0;
+  z-index: 1;
+  display: block;
+  overflow-y: auto;
+  clip-path: none !important;
+}
+
+/* ── REVEAL ANIMATION ── */
+.reveal {
+  opacity: 0;
+  transform: translateY(40px);
+  transition: opacity .7s ease, transform .7s ease;
+}
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── MOBILE ── */
+@media (max-width:500px){
+  #cover { height:100vh; width:100vw; }
+  .cover-spacer { height:15vh; }
+  .cover-footer { bottom:15px; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="fx-canvas"></canvas>
+<div id="flip-stage"></div>
+
+<!-- ══ COVER ══ -->
+<div id="cover">
+  <img class="screen-bg" src="background.jpg" alt="Wedding background" />
+  <div class="screen-overlay"></div>
+  <div class="cover-body">
+    <div class="orn">❧ ♡ ❧</div>
+    <div class="cover-title">Thiệp mời<br>đám cưới</div>
+    <div class="orn">❧ ♡ ❧</div>
+    <div class="cover-spacer"></div>
+    <button class="open-btn" onclick="startFlip()">
+      Nút mở <span class="btn-heart">♡</span>
+    </button>
+  </div>
+  <div class="cover-footer">
+    Trân trọng kính mời<br>
+    <span class="orn" style="font-size:clamp(12px,2vh,18px)">❧ ♡ ❧</span>
+  </div>
+</div>
+
+<!-- ══ BOOK SCENE: bìa xoay thật trong 3D, nội dung lộ ra tự nhiên ══ -->
+<div id="book-scene">
+  <div id="book-wrap">
+
+    <!-- #invitation sẽ được JS move vào đây khi startFlip(), không clip -->
+
+    <!-- Bìa: xoay quanh mép trái, có mặt trước + mặt sau + lớp đổ bóng -->
+    <div id="book-front">
+      <div class="face front-face">
+        <img class="screen-bg" src="background.jpg" alt="" />
+        <div class="screen-overlay"></div>
+        <div class="cover-body-clone cover-body">
+          <div class="orn">❧ ♡ ❧</div>
+          <div class="cover-title">Thiệp mời<br>đám cưới</div>
+          <div class="orn">❧ ♡ ❧</div>
+        </div>
+        <div class="cover-footer-clone">
+          Trân trọng kính mời<br>
+          <span class="orn" style="font-size:clamp(12px,2vh,18px)">❧ ♡ ❧</span>
+        </div>
+        <div class="inner-shadow"></div>
+      </div>
+      <div class="face back-face">
+        <div class="back-face-inner">❧ ♡ ❧</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══ INVITATION SCROLL ══ -->
+<div id="invitation">
+
+  <!-- Scroll hint -->
+  <div id="scroll-hint">
+    <span>↓ Kéo xuống để xem thiệp ↓</span>
+  </div>
+
+  <!-- Canvas cho hiệu ứng cánh hoa ở trang 2 -->
+  <canvas id="inv-canvas" style="position:fixed;inset:0;pointer-events:none;z-index:9998;"></canvas>
+
+  <div class="inv-page">
+
+    <!-- PAGE 1 -->
+    <!-- Lễ Thành Hôn block -->
+    <div class="p1-body reveal">
+      <div class="p1-badge">囍</div>
+      <div class="p1-le">LỄ</div>
+      <div class="p1-thanh-hon">THÀNH HÔN</div>
+      <div class="red-line"></div>
+      <div class="p1-names-script">Vũ Nam</div>
+      <div class="p1-heart-sep">♥</div>
+      <div class="p1-names-script">Nông Duyên</div>
+      <div class="red-line"></div>
+      <div class="p1-organized">ĐƯỢC TỔ CHỨC TẠI TƯ GIA</div>
+      <div class="p1-date-row">
+        <div class="p1-day-label">THỨ BẢY</div>
+        <div class="p1-day-box">08</div>
+        <div class="p1-month-year">THÁNG 08<br>2026</div>
+      </div>
+      <div class="p1-lunar">(Tức ngày 26 Tháng 06 Năm Bính Ngọ)</div>
+      <div class="p1-families">
+        <div>
+          <div class="p1-fam-title">Nhà trai:</div>
+          <div>NGUYỄN VĂN LUYỆN</div>
+          <div>VŨ THỊ HIỀN</div>
+        </div>
+        <div class="p1-fam-sep">♥</div>
+        <div>
+          <div class="p1-fam-title">Nhà gái:</div>
+          <div>NÔNG VĂN THỨC</div>
+          <div>TRIỆU THỊ LỚT</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="reveal">
+      <img src="anhcuoi.jpg" alt="Ảnh cưới" style="width:100%;display:block;object-fit:cover;" onerror="this.style.display='none'" />
+    </div>
+
+    <div class="p1-closing reveal">
+      <div class="p1-closing-script">
+        Rất hân hạnh được đón Quý Khách<br>
+        là niềm vinh dự cho gia đình chúng tôi!
+      </div>
+    </div>
+
+    <!-- PAGE 2 -->
+    <div class="p2-wrap reveal">
+      <div class="p2-label">TRÂN TRỌNG KÍNH MỜI</div>
+      <hr class="dotted-line" />
+      <div class="p2-invite-text">
+        TỚI DỰ BỮA CƠM THÂN MẬT<br>
+        MỪNG LỄ THÀNH HÔN CỦA HAI … CHÚNG TÔI
+      </div>
+      <hr class="dotted-line" />
+      <div class="p2-names">Nguyễn Vũ Nam</div>
+      <div class="p2-heart">♥</div>
+      <div class="p2-names">Nông Thị Duyên</div>
+      <div class="red-line"></div>
+      <div class="p2-time-label">VÀO HỒI 9 GIỜ 00, THỨ BẢY</div>
+      <div class="p2-date-big">08 . 08 . 2026</div>
+      <div class="p2-lunar">(Tức ngày 26 tháng 06 Năm Bính Ngọ)</div>
+      <div class="red-line"></div>
+      <div class="p2-venue">XÓM LIÊN HỒNG 3</div>
+      <div class="p2-venue-sub">XÃ VÕ TRANH - TỈNH THÁI NGUYÊN</div>
+      <a class="p2-map-link" href="https://maps.app.goo.gl/G9fCmxw46iKQTnqG7" rel="noopener noreferrer">
+        📍 Xem đường đi
+      </a>
+      <div class="red-line" style="margin-top:14px;"></div>
+      <div class="p2-closing">Rất hân hạnh được đón tiếp!</div>
+    </div>
+
+    <button class="inv-back-btn" onclick="closeInvitation()">← Quay lại</button>
+
+  </div><!-- /inv-page -->
+</div><!-- /invitation -->
+
+<script>
+/* ── FX ENGINE (trang 1 - cover) ── */
+const canvas = document.getElementById('fx-canvas');
+const ctx = canvas.getContext('2d');
+function resize(){ canvas.width=innerWidth; canvas.height=innerHeight; }
+resize(); window.addEventListener('resize', resize);
+function rand(a,b){ return a+Math.random()*(b-a); }
+
+const bubbles=[];
+function makeBubble(){
+  const card=document.getElementById('cover').getBoundingClientRect();
+  return {
+    x:rand(0,Math.max(card.left+card.width*.25, 80)),
+    y:rand(innerHeight*.4,innerHeight+60),
+    r:rand(10,30), vy:rand(.5,1.3), vx:rand(-.25,.25),
+    alpha:rand(.3,.72), hue:rand(330,360)
+  };
+}
+for(let i=0;i<20;i++){ const b=makeBubble(); b.y=rand(0,innerHeight); bubbles.push(b); }
+
+function drawBubble(b){
+  ctx.save(); ctx.globalAlpha=b.alpha;
+  const g=ctx.createRadialGradient(b.x-b.r*.3,b.y-b.r*.3,b.r*.05,b.x,b.y,b.r);
+  g.addColorStop(0,`hsla(${b.hue},90%,93%,.9)`);
+  g.addColorStop(.6,`hsla(${b.hue},80%,76%,.5)`);
+  g.addColorStop(1,`hsla(${b.hue},70%,60%,.15)`);
+  ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2);
+  ctx.fillStyle=g; ctx.fill();
+  ctx.strokeStyle=`hsla(${b.hue},80%,92%,.55)`; ctx.lineWidth=1.2;
+  ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(b.x-b.r*.3,b.y-b.r*.32,b.r*.17,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,.72)'; ctx.fill();
+  ctx.restore();
+}
+
+const petalColors=['#f9a8c0','#f7c5d5','#f4849e','#fdd3e0','#f06090','#fbbacb'];
+const petals=[];
+function makePetal(){
+  return {
+    x:rand(0,innerWidth), y:rand(-80,-10),
+    size:rand(8,18), rot:rand(0,Math.PI*2), rotV:rand(-.04,.04),
+    vy:rand(.8,2), vx:rand(-.6,.6), sway:rand(.3,.9), swayT:rand(0,Math.PI*2),
+    color:petalColors[Math.floor(rand(0,petalColors.length))], alpha:rand(.5,.88)
+  };
+}
+for(let i=0;i<32;i++){ const p=makePetal(); p.y=rand(-100,innerHeight); petals.push(p); }
+
+function drawPetal(p){
+  ctx.save(); ctx.globalAlpha=p.alpha;
+  ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+  ctx.beginPath(); ctx.ellipse(0,0,p.size*.45,p.size*.8,0,0,Math.PI*2);
+  ctx.fillStyle=p.color; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0,-p.size*.7); ctx.lineTo(0,p.size*.7);
+  ctx.strokeStyle='rgba(255,255,255,.3)'; ctx.lineWidth=.8; ctx.stroke();
+  ctx.restore();
+}
+
+let fxActive = true;
+function tick(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(!fxActive){ requestAnimationFrame(tick); return; }
+  for(const b of bubbles){
+    b.y-=b.vy; b.x+=b.vx;
+    if(b.y+b.r<0) Object.assign(b,makeBubble());
+    drawBubble(b);
+  }
+  for(const p of petals){
+    p.swayT+=.02; p.x+=p.vx+Math.sin(p.swayT)*p.sway;
+    p.y+=p.vy; p.rot+=p.rotV;
+    if(p.y-p.size>innerHeight) Object.assign(p,makePetal());
+    drawPetal(p);
+  }
+  requestAnimationFrame(tick);
+}
+tick();
+
+/* ── FX ENGINE (trang 2 - invitation) — cánh hoa rơi giống trang 1 ── */
+const invCanvas = document.getElementById('inv-canvas');
+const invCtx = invCanvas.getContext('2d');
+function resizeInv(){ invCanvas.width=innerWidth; invCanvas.height=innerHeight; }
+resizeInv(); window.addEventListener('resize', resizeInv);
+
+const invPetals = [];
+function makeInvPetal(){
+  return {
+    x: rand(0, innerWidth), y: rand(-80, -10),
+    size: rand(8,18), rot: rand(0, Math.PI*2), rotV: rand(-.04,.04),
+    vy: rand(.8,2), vx: rand(-.6,.6), sway: rand(.3,.9), swayT: rand(0, Math.PI*2),
+    color: petalColors[Math.floor(rand(0, petalColors.length))], alpha: rand(.5,.88)
+  };
+}
+for(let i=0;i<32;i++){ const p=makeInvPetal(); p.y=rand(-100,innerHeight); invPetals.push(p); }
+
+function drawInvPetal(p){
+  invCtx.save(); invCtx.globalAlpha=p.alpha;
+  invCtx.translate(p.x, p.y); invCtx.rotate(p.rot);
+  invCtx.beginPath(); invCtx.ellipse(0,0,p.size*.45,p.size*.8,0,0,Math.PI*2);
+  invCtx.fillStyle=p.color; invCtx.fill();
+  invCtx.beginPath(); invCtx.moveTo(0,-p.size*.7); invCtx.lineTo(0,p.size*.7);
+  invCtx.strokeStyle='rgba(255,255,255,.3)'; invCtx.lineWidth=.8; invCtx.stroke();
+  invCtx.restore();
+}
+
+let invFxActive = false;
+function tickInv(){
+  invCtx.clearRect(0,0,invCanvas.width,invCanvas.height);
+  if(invFxActive){
+    for(const p of invPetals){
+      p.swayT+=.02; p.x+=p.vx+Math.sin(p.swayT)*p.sway;
+      p.y+=p.vy; p.rot+=p.rotV;
+      if(p.y-p.size>innerHeight) Object.assign(p, makeInvPetal());
+      drawInvPetal(p);
+    }
+  }
+  requestAnimationFrame(tickInv);
+}
+tickInv();
+
+/* ══════════════════════════════════════════════
+   PAGE FLIP — 3D THẬT, không còn clip-path giả lập.
+   Bìa (#book-front) xoay quanh mép trái trong không gian
+   3D thật (perspective trên #book-scene, preserve-3d trên
+   #book-wrap và #book-front). Trình duyệt tự chiếu phối cảnh
+   lên hình chữ nhật đang xoay → phần bìa còn che trang bên dưới
+   tự nhiên có cạnh xiên (hình thang), giống sách thật, không
+   phải một khối chữ nhật bị cắt thẳng bằng clip-path.
+   #invitation nằm y nguyên bên dưới, LUÔN hiển thị 100%,
+   không cần tính toán/che thủ công gì cả.
+══════════════════════════════════════════════ */
+
+let _scrollListenerAdded = false;
+
+function startFlip(){
+  const cover = document.getElementById('cover');
+  const scene = document.getElementById('book-scene');
+  const wrap  = document.getElementById('book-wrap');
+  const front = document.getElementById('book-front');
+  const innerShadow = front.querySelector('.inner-shadow');
+  const inv   = document.getElementById('invitation');
+
+  if(inv.parentElement !== wrap){
+    wrap.insertBefore(inv, front);
+    inv.classList.remove('active');
+    inv.scrollTop = 0;
+  }
+
+  cover.style.display = 'none';
+  fxActive = false;
+  scene.classList.add('active');
+
+  front.style.display = '';
+  front.style.transform = 'rotateY(0deg)';
+
+  const DURATION = 1500;
+  let startTime = null;
+
+  function ease(t){
+    return t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t+2, 2)/2;
+  }
+
+  function flipFrame(ts){
+    if(!startTime) startTime = ts;
+    const raw = Math.min((ts - startTime) / DURATION, 1);
+    const t   = ease(raw);
+    const angle = t * 178; // dừng gần 180° chứ không lật hẳn qua, tránh giật hình
+
+    // Xoay thật trong 3D — trình duyệt tự lo phối cảnh/foreshortening
+    front.style.transform = `rotateY(-${angle}deg)`;
+
+    // Bóng "gáy sách" đổ lên trang bên dưới, đậm nhất quanh 90°
+    const shadowT = Math.sin(Math.min(angle,180) * Math.PI / 180);
+    innerShadow.style.opacity = shadowT.toFixed(3);
+
+    if(raw < 1){
+      requestAnimationFrame(flipFrame);
+    } else {
+      front.style.display = 'none';
+      inv.scrollTop = 0;
+      invFxActive = true;
+
+      if(!_scrollListenerAdded){
+        _scrollListenerAdded = true;
+        inv.addEventListener('scroll', function(){
+          const items = inv.querySelectorAll('.reveal');
+          const sb = inv.scrollTop + inv.clientHeight;
+          items.forEach(el=>{ if(sb > el.offsetTop + 60) el.classList.add('visible'); });
+          const hint = document.getElementById('scroll-hint');
+          if(hint){
+            const atBottom = inv.scrollTop + inv.clientHeight >= inv.scrollHeight - 60;
+            hint.classList.toggle('hidden', atBottom);
+          }
+        });
+      }
+
+      const items = inv.querySelectorAll('.reveal');
+      const sb = inv.clientHeight;
+      items.forEach(el=>{ if(sb > el.offsetTop + 60) el.classList.add('visible'); });
+    }
+  }
+
+  requestAnimationFrame(flipFrame);
+}
+
+function showInvitation(){
+  invFxActive = true;
+  const inv = document.getElementById('invitation');
+  inv.classList.add('active');
+  inv.scrollTop = 0;
+  checkReveal();
+}
+
+/* ── SCROLL REVEAL ── */
+const hint = document.getElementById('scroll-hint');
+const inv  = document.getElementById('invitation');
+
+function checkReveal(){
+  const items = inv.querySelectorAll('.reveal');
+  const scrollBottom = inv.scrollTop + inv.clientHeight;
+  items.forEach(el=>{
+    const top = el.offsetTop;
+    if(scrollBottom > top + 60) el.classList.add('visible');
+  });
+
+  const atBottom = inv.scrollTop + inv.clientHeight >= inv.scrollHeight - 60;
+  if(atBottom) hint.classList.add('hidden');
+  else hint.classList.remove('hidden');
+}
+
+inv.addEventListener('scroll', checkReveal);
+
+function closeInvitation(){
+  invFxActive = false;
+
+  const scene = document.getElementById('book-scene');
+  const wrap  = document.getElementById('book-wrap');
+  const front = document.getElementById('book-front');
+  const inv   = document.getElementById('invitation');
+
+  scene.classList.remove('active');
+
+  if(inv.parentElement === wrap){
+    document.body.insertBefore(inv, scene);
+  }
+
+  inv.classList.remove('active');
+  inv.scrollTop = 0;
+  inv.querySelectorAll('.reveal').forEach(el=>el.classList.remove('visible'));
+
+  front.style.display = '';
+  front.style.transform = 'rotateY(0deg)';
+  const innerShadow = front.querySelector('.inner-shadow');
+  if(innerShadow) innerShadow.style.opacity = 0;
+
+  const cover = document.getElementById('cover');
+  cover.style.display = '';
+  fxActive = true;
+}
+</script>
+</body>
+</html>
