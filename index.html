@@ -439,6 +439,71 @@ html, body {
 }
 .inv-back-btn:hover { background: rgba(200,0,60,0.08); }
 
+/* ── GIFT / BANK TRANSFER SECTION ── */
+.gift-wrap {
+  background: #fff;
+  margin-top: 14px;
+  padding: clamp(20px,4vh,36px) clamp(16px,5vw,36px);
+  text-align: center;
+  border-top: 2px solid #f0d0d0;
+}
+.gift-title {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(15px,2.8vh,22px);
+  font-weight: 700; color: #c8003c;
+  letter-spacing: 2px;
+  margin-bottom: 14px;
+}
+.gift-card {
+  display: inline-block;
+  width: 100%;
+  max-width: 340px;
+  border: 1.5px solid #e8b8c4;
+  border-radius: 14px;
+  padding: 18px 20px;
+  background: linear-gradient(160deg,#fff 0%,#fdf1f4 100%);
+}
+.gift-name {
+  font-family: 'Dancing Script', cursive;
+  font-size: clamp(20px,4vh,30px);
+  color: #c8003c; font-weight: 700;
+}
+.gift-bank {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(12px,2vh,15px);
+  letter-spacing: 2px; color: #555;
+  margin-top: 6px;
+}
+.gift-number {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(18px,3.2vh,26px);
+  font-weight: 700; color: #222;
+  letter-spacing: 3px;
+  margin-top: 8px;
+}
+.gift-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 8px 22px;
+  border: 1.5px solid #c8003c;
+  border-radius: 30px;
+  background: rgba(200,0,60,0.05);
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(11px,1.9vh,15px);
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #c8003c;
+  cursor: pointer;
+  position: relative;
+  z-index: 5;
+  transition: background .15s, transform .15s;
+}
+.gift-copy-btn:hover { background: rgba(200,0,60,0.12); transform: translateY(-1px); }
+.gift-copy-btn:active { transform: translateY(0); }
+.gift-copy-btn.copied { background: #c8003c; color: #fff; }
+
 /* Khi #invitation được move vào #book-wrap: đứng yên bên dưới bìa,
    KHÔNG có clip-path — luôn hiển thị đầy đủ, việc "lộ dần" hoàn toàn
    do bìa 3D che phủ tự nhiên theo phối cảnh. */
@@ -604,6 +669,16 @@ html, body {
       </a>
       <div class="red-line" style="margin-top:14px;"></div>
       <div class="p2-closing">Rất hân hạnh được đón tiếp!</div>
+    </div>
+
+    <div class="gift-wrap reveal">
+      <div class="gift-title">🎁 MỪNG CƯỚI</div>
+      <div class="gift-card">
+        <div class="gift-name">Nguyễn Vũ Nam</div>
+        <div class="gift-bank">Techcombank</div>
+        <div class="gift-number" id="gift-stk">1907 3752 6110 15</div>
+        <button class="gift-copy-btn" onclick="copyStk(this)">📋 Sao chép STK</button>
+      </div>
     </div>
 
     <button class="inv-back-btn" onclick="closeInvitation()">← Quay lại</button>
@@ -840,6 +915,31 @@ function checkReveal(){
 }
 
 inv.addEventListener('scroll', checkReveal);
+
+function copyStk(btn){
+  const stk = document.getElementById('gift-stk').textContent.trim();
+  const done = ()=>{
+    const old = btn.textContent;
+    btn.textContent = '✓ Đã sao chép';
+    btn.classList.add('copied');
+    setTimeout(()=>{ btn.textContent = old; btn.classList.remove('copied'); }, 1800);
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(stk).then(done).catch(()=>{ fallbackCopy(stk); done(); });
+  } else {
+    fallbackCopy(stk); done();
+  }
+}
+function fallbackCopy(text){
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.focus(); ta.select();
+  try{ document.execCommand('copy'); }catch(e){}
+  document.body.removeChild(ta);
+}
 
 function closeInvitation(){
   invFxActive = false;
