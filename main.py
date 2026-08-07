@@ -5,7 +5,7 @@ app = Flask(__name__, static_folder='.')
 
 @app.route('/')
 def index():
-    return send_from_directory('.', 'index.html')
+    return send_from_directory('.', 'index1.html')
 
 @app.route('/<path:filename>')
 def static_files(filename):
